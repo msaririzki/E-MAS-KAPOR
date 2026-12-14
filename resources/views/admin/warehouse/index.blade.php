@@ -155,7 +155,9 @@
     
     <a href="{{ request()->fullUrlWithQuery(['kategori_stok' => 'Stok']) }}" class="tab-btn {{ request('kategori_stok') == 'Stok' ? 'active' : '' }}" style="padding: 10px 20px; background: transparent; border: none; font-weight: 600; cursor: pointer; text-decoration: none; color: {{ request('kategori_stok') == 'Stok' ? '#D97706' : '#6B7280' }}; border-bottom: 2px solid {{ request('kategori_stok') == 'Stok' ? '#D97706' : 'transparent' }};">Stok</a>
     
-    <a href="{{ request()->fullUrlWithQuery(['kategori_stok' => 'Luar Stok']) }}" class="tab-btn {{ request('kategori_stok') == 'Luar Stok' ? 'active' : '' }}" style="padding: 10px 20px; background: transparent; border: none; font-weight: 600; cursor: pointer; text-decoration: none; color: {{ request('kategori_stok') == 'Luar Stok' ? '#D97706' : '#6B7280' }}; border-bottom: 2px solid {{ request('kategori_stok') == 'Luar Stok' ? '#D97706' : 'transparent' }};">Luar Stok</a>
+    @if($showOutsideStock)
+        <a href="{{ request()->fullUrlWithQuery(['kategori_stok' => 'Luar Stok']) }}" class="tab-btn {{ request('kategori_stok') == 'Luar Stok' ? 'active' : '' }}" style="padding: 10px 20px; background: transparent; border: none; font-weight: 600; cursor: pointer; text-decoration: none; color: {{ request('kategori_stok') == 'Luar Stok' ? '#D97706' : '#6B7280' }}; border-bottom: 2px solid {{ request('kategori_stok') == 'Luar Stok' ? '#D97706' : 'transparent' }};">Luar Stok</a>
+    @endif
 </div>
 
 {{-- Table --}}

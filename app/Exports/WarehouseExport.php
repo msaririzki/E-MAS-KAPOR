@@ -29,7 +29,7 @@ class WarehouseExport extends DefaultValueBinder implements FromView, ShouldAuto
 
     public function view(): View
     {
-        $query = WarehouseItem::withSum('sizes', 'stock');
+        $query = WarehouseItem::visibleInWarehouse()->withSum('sizes', 'stock');
 
         if (! empty($this->filters['search'])) {
             $searchTerm = $this->filters['search'];

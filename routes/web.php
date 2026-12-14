@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\ProfileController;
 use App\Http\Controllers\Admin\WarehouseController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\DashboardController;
@@ -38,11 +39,9 @@ Route::post('/logout', [AuthController::class, 'logout'])->name('logout')->middl
 Route::middleware(['auth', 'read.only', 'satker.scope'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
-    Route::get('/profile', function () {
-        return view('profile.index');
-    })->name('profile');
+    Route::get('/profile', [ProfileController::class, 'show'])->name('profile');
 
-    Route::post('/profile/theme', [\App\Http\Controllers\Admin\ProfileController::class, 'updateTheme'])->name('profile.updateTheme');
+    Route::post('/profile/theme', [ProfileController::class, 'updateTheme'])->name('profile.updateTheme');
 });
 
 // ── Personil Routes ──────────────────────────────────────────────────
@@ -181,6 +180,7 @@ Route::middleware(['auth', 'satker.write.lock', 'read.only', 'role:admin|superad
 
     Route::middleware('role:superadmin|kabak_bekum|admin_gudang|kepala_gudang')->group(function () {
         // Warehouse Data Gudang (Unified)
+        Route::put('/warehouse-items/visibility', [WarehouseController::class, 'updateVisibility'])->name('warehouse-items.visibility.update');
         Route::post('/warehouse-items/import', [WarehouseController::class, 'import'])->name('warehouse-items.import');
         Route::get('/warehouse-items/template', [WarehouseController::class, 'downloadTemplate'])->name('warehouse-items.download-template');
         Route::get('/warehouse-items/export-excel', [WarehouseController::class, 'exportExcel'])->name('warehouse-items.export-excel');

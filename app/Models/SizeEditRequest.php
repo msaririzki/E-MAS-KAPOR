@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -26,5 +27,12 @@ class SizeEditRequest extends Model
     public function requestedBy()
     {
         return $this->belongsTo(User::class, 'requested_by');
+    }
+
+    public function scopeVisibleInWarehouse(Builder $query): Builder
+    {
+        return WarehouseItem::isOutsideStockVisible()
+            ? $query
+            : $query->whereHas('itemSize', fn (Builder $size) => $size->withTrashed()->visibleInWarehouse());
     }
 }

@@ -167,11 +167,11 @@ class DashboardController extends Controller
     {
         $fiscalYear = Setting::getValue('fiscal_year', date('Y'));
 
-        $totalItemTypes = \App\Models\WarehouseItem::count();
-        $totalStock = \App\Models\WarehouseItemSize::sum('stock');
-        $totalOutflow = \App\Models\WarehouseOutflow::sum('quantity');
+        $totalItemTypes = \App\Models\WarehouseItem::visibleInWarehouse()->count();
+        $totalStock = \App\Models\WarehouseItemSize::visibleInWarehouse()->sum('stock');
+        $totalOutflow = \App\Models\WarehouseOutflow::visibleInWarehouse()->sum('quantity');
 
-        $pendingRequests = \App\Models\DispenseRequest::where('status', 'pending')->get();
+        $pendingRequests = \App\Models\DispenseRequest::visibleInWarehouse()->where('status', 'pending')->get();
         $totalPending = 0;
         foreach ($pendingRequests as $req) {
             foreach ($req->parsed_items as $item) {
@@ -179,7 +179,7 @@ class DashboardController extends Controller
             }
         }
 
-        $topItems = \App\Models\WarehouseItem::withSum('sizes', 'stock')->orderByDesc('sizes_sum_stock')->take(5)->get();
+        $topItems = \App\Models\WarehouseItem::visibleInWarehouse()->withSum('sizes', 'stock')->orderByDesc('sizes_sum_stock')->take(5)->get();
 
         return view('dashboard.admin-gudang', compact(
             'fiscalYear',

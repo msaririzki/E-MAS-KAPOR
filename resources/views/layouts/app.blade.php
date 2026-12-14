@@ -2279,7 +2279,7 @@
                 @php
                     $pendingDataGudang = 0;
                     if(auth()->user()->hasAnyRole(['superadmin', 'kepala_gudang'])) {
-                        $pendingDataGudang = \App\Models\SizeEditRequest::where('status', 'pending')->count() + \App\Models\DispenseRequest::where('status', 'pending')->count();
+                        $pendingDataGudang = \App\Models\SizeEditRequest::visibleInWarehouse()->where('status', 'pending')->count() + \App\Models\DispenseRequest::where('status', 'pending')->visibleInWarehouse()->count();
                     }
                 @endphp
                 <style>
@@ -2320,14 +2320,11 @@
                             </a>
                         @endif
                         @if(auth()->user()->hasAnyRole(['superadmin', 'kepala_gudang']))
-                            @php
-                                $pendingRequestsCount = \App\Models\SizeEditRequest::where('status', 'pending')->count() + \App\Models\DispenseRequest::where('status', 'pending')->count();
-                            @endphp
                             <a href="{{ route('admin.warehouse-items.edit-requests.index') }}"
                                 class="nav-link {{ request()->routeIs('admin.warehouse-items.edit-requests.*') ? 'active' : '' }}" style="display: flex; justify-content: space-between; align-items: center;">
                                 <span>Pengajuan</span>
-                                @if($pendingRequestsCount > 0)
-                                    <span class="badge" style="background: #EF4444; color: white; border-radius: 50%; padding: 2px 6px; font-size: 10px; font-weight: bold; min-width: 18px; text-align: center;">{{ $pendingRequestsCount }}</span>
+                                @if($pendingDataGudang > 0)
+                                    <span class="badge" style="background: #EF4444; color: white; border-radius: 50%; padding: 2px 6px; font-size: 10px; font-weight: bold; min-width: 18px; text-align: center;">{{ $pendingDataGudang }}</span>
                                 @endif
                             </a>
                         @endif

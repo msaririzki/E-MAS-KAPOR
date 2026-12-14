@@ -139,21 +139,26 @@ Jika Anda menjalankan `php artisan migrate --seed` pada environment `local` atau
 | Role | Login | Password |
 | --- | --- | --- |
 | Superadmin | `superadmin.kapor@gmail.com` | `password` |
-| Admin | `admin.kapor@gmail.com` | `password` |
 | Admin Gudang | `admin.gudang.kapor@gmail.com` | `password` |
-| Admin Satker | `admin.satker.mataram@gmail.com` | `password` |
+| Admin Satker Mataram | `admin.satker.mataram@gmail.com` | `87654321` |
+| Admin Satker Lombok Timur | `admin.satker.lotim@gmail.com` | `76543210` |
 
 ### Akun personel
 
 | Role | Login | Password |
 | --- | --- | --- |
-| Personil | `87654321` | `password` |
+| Personil | `87654321` | `87654321` |
+| Personil | `76543210` | `76543210` |
 
 Catatan:
 
 - Akun demo hanya untuk lokal/dev.
 - Jangan gunakan password demo di server uji atau produksi.
 - Untuk lingkungan non-lokal, buat atau rotasi akun superadmin secara manual menggunakan command bootstrap.
+
+### Visibilitas Gudang
+
+Kepala Gudang dapat membuka **Profil Saya** lalu memilih ikon roda gigi di bagian **Informasi Akun**. **ON** menampilkan kategori Stok dan Luar Stok untuk Kepala Gudang, Admin Gudang, dan Superadmin. **OFF** menyembunyikan Luar Stok dari tampilan gudang, laporan, dan unduhan.
 
 ---
 

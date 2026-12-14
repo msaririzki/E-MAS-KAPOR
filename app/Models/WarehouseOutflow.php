@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -38,5 +39,13 @@ class WarehouseOutflow extends Model
     public function satker(): BelongsTo
     {
         return $this->belongsTo(Satker::class, 'satker_id');
+    }
+
+    public function scopeVisibleInWarehouse(Builder $query): Builder
+    {
+        return WarehouseItem::isOutsideStockVisible()
+            ? $query
+            : $query->whereHas('itemSize', fn (Builder $size) => $size->withTrashed()
+                ->whereHas('item', fn (Builder $item) => $item->withTrashed()->outsideStock(false)));
     }
 }

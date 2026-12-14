@@ -3,10 +3,20 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\WarehouseItem;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 
 class ProfileController extends Controller
 {
+    public function show(Request $request): View
+    {
+        $user = $request->user();
+        $showOutsideStock = $user->canManageWarehouseVisibility() ? WarehouseItem::showsOutsideStock() : null;
+
+        return view('profile.index', compact('user', 'showOutsideStock'));
+    }
+
     /**
      * Update user theme preference
      */

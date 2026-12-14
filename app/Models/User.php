@@ -123,6 +123,11 @@ class User extends Authenticatable
         return $this->hasAnyRole(self::SUPERADMIN_READ_ROLES);
     }
 
+    public function canManageWarehouseVisibility(): bool
+    {
+        return $this->hasRole('kepala_gudang') && ! $this->hasAnyRole(['superadmin', 'admin_gudang']);
+    }
+
     public function usesEmailLogin(): bool
     {
         return ! $this->isPersonnel();

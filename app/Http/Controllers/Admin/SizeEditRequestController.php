@@ -3,20 +3,21 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
+use App\Models\DispenseRequest;
 use App\Models\SizeEditRequest;
 use App\Models\WarehouseItemSize;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class SizeEditRequestController extends Controller
 {
     public function index()
     {
-        $requests = SizeEditRequest::with(['itemSize.item', 'requestedBy'])
+        $requests = SizeEditRequest::visibleInWarehouse()->with(['itemSize.item', 'requestedBy'])
             ->orderBy('created_at', 'desc')
             ->paginate(15, ['*'], 'edit_page');
             
-        $dispenseRequests = \App\Models\DispenseRequest::with(['user'])
+        $dispenseRequests = DispenseRequest::visibleInWarehouse()->with(['user'])
             ->orderBy('created_at', 'desc')
             ->paginate(15, ['*'], 'dispense_page');
 
@@ -25,13 +26,13 @@ class SizeEditRequestController extends Controller
 
     public function monitor()
     {
-        $requests = SizeEditRequest::with(['itemSize.item', 'requestedBy'])
+        $requests = SizeEditRequest::visibleInWarehouse()->with(['itemSize.item', 'requestedBy'])
             ->where('requested_by', auth()->id())
             ->orderBy('created_at', 'desc')
             ->paginate(15, ['*'], 'edit_page');
             
-        $dispenseRequests = \App\Models\DispenseRequest::with(['user'])
-            ->where('user_id', auth()->id())
+        $dispenseRequests = DispenseRequest::where('user_id', auth()->id())
+            ->visibleInWarehouse()->with(['user'])
             ->orderBy('created_at', 'desc')
             ->paginate(15, ['*'], 'dispense_page');
 
@@ -40,7 +41,7 @@ class SizeEditRequestController extends Controller
 
     public function store(Request $request, $sizeId)
     {
-        $size = WarehouseItemSize::findOrFail($sizeId);
+        $size = WarehouseItemSize::visibleInWarehouse()->findOrFail($sizeId);
         
         $validated = $request->validate([
             'requested_stock' => 'required|integer|min:0',
@@ -61,9 +62,10 @@ class SizeEditRequestController extends Controller
 
     public function approve($id)
     {
+        $editRequest = SizeEditRequest::visibleInWarehouse()->findOrFail($id);
+
         DB::beginTransaction();
         try {
-            $editRequest = SizeEditRequest::findOrFail($id);
             if ($editRequest->status !== 'pending') {
                 return redirect()->back()->with('error', 'Permohonan sudah diproses sebelumnya.');
             }
@@ -101,7 +103,7 @@ class SizeEditRequestController extends Controller
 
     public function reject($id)
     {
-        $editRequest = SizeEditRequest::findOrFail($id);
+        $editRequest = SizeEditRequest::visibleInWarehouse()->findOrFail($id);
         if ($editRequest->status !== 'pending') {
             return redirect()->back()->with('error', 'Permohonan sudah diproses sebelumnya.');
         }
@@ -114,7 +116,7 @@ class SizeEditRequestController extends Controller
 
     public function destroy($id)
     {
-        $editRequest = SizeEditRequest::findOrFail($id);
+        $editRequest = SizeEditRequest::visibleInWarehouse()->findOrFail($id);
         $editRequest->delete();
 
         \App\Services\AuditLogger::log('DELETE_EDIT_STOK_REQUEST', "Menghapus data permohonan edit stok.");

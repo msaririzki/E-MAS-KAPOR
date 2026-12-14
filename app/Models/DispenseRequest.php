@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 
@@ -23,6 +24,62 @@ class DispenseRequest extends Model
     public function user()
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function scopeVisibleInWarehouse(Builder $query): Builder
+    {
+        if (WarehouseItem::isOutsideStockVisible()) {
+            return $query;
+        }
+
+        $hiddenReferences = self::hiddenWarehouseReferences();
+        if ($hiddenReferences['items'] === []) {
+            return $query;
+        }
+
+        // Existing requests store item and size IDs in either of two JSON payload formats.
+        $hiddenIds = (clone $query)->withoutEagerLoads()->reorder()->select(['id', 'payload'])
+            ->lazyById()
+            ->filter(fn (self $request) => self::payloadIncludesHiddenItems($request->payload ?? [], $hiddenReferences))
+            ->pluck('id')->all();
+
+        return $query->whereIntegerNotInRaw('id', $hiddenIds);
+    }
+
+    public static function payloadIncludesHiddenItems(array $payload, ?array $hiddenReferences = null): bool
+    {
+        if ($hiddenReferences === null) {
+            if (WarehouseItem::isOutsideStockVisible()) {
+                return false;
+            }
+
+            $hiddenReferences = self::hiddenWarehouseReferences();
+        }
+
+        if (($payload['dispense_method'] ?? 'method_1') === 'method_1') {
+            return array_intersect($hiddenReferences['sizes'], data_get($payload, 'items.*.sizes.*.warehouse_item_size_id', [])) !== [];
+        }
+
+        if (array_intersect($hiddenReferences['items'], (array) ($payload['selected_items'] ?? [])) !== []) {
+            return true;
+        }
+
+        $sizeIds = collect($payload['quantities_size'] ?? [])->flatMap(
+            fn ($items) => collect($items)->flatMap(fn ($sizes) => array_keys((array) $sizes)),
+        );
+
+        return array_intersect($hiddenReferences['sizes'], $sizeIds->all()) !== [];
+    }
+
+    private static function hiddenWarehouseReferences(): array
+    {
+        $items = WarehouseItem::withTrashed()->outsideStock();
+
+        return [
+            'items' => $items->pluck('id')->all(),
+            'sizes' => WarehouseItemSize::withTrashed()->whereIn('warehouse_item_id', $items->select('id'))
+                ->pluck('id')->all(),
+        ];
     }
 
     public function getParsedItemsAttribute()

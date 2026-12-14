@@ -16,6 +16,7 @@ class DispenseRequestController extends Controller
     public function approve($id)
     {
         $dispenseRequest = DispenseRequest::findOrFail($id);
+        abort_if(DispenseRequest::payloadIncludesHiddenItems($dispenseRequest->payload ?? []), 404);
 
         if ($dispenseRequest->status !== 'pending') {
             return back()->with('error', 'Permohonan ini sudah diproses sebelumnya.');
@@ -177,6 +178,7 @@ class DispenseRequestController extends Controller
     public function reject(Request $request, $id)
     {
         $dispenseRequest = DispenseRequest::findOrFail($id);
+        abort_if(DispenseRequest::payloadIncludesHiddenItems($dispenseRequest->payload ?? []), 404);
 
         if ($dispenseRequest->status !== 'pending') {
             return back()->with('error', 'Permohonan ini sudah diproses sebelumnya.');
@@ -198,6 +200,7 @@ class DispenseRequestController extends Controller
     public function destroy($id)
     {
         $dispenseRequest = DispenseRequest::findOrFail($id);
+        abort_if(DispenseRequest::payloadIncludesHiddenItems($dispenseRequest->payload ?? []), 404);
         $dispenseRequest->delete();
 
         AuditLogger::log('Delete Dispense Request', "Menghapus data permohonan pengeluaran barang.");

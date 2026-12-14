@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Imports\WarehouseImport;
 use App\Models\DispenseRequest;
 use App\Models\Satker;
+use App\Models\Setting;
 use App\Models\WarehouseItem;
 use App\Models\WarehouseItemSize;
 use App\Models\WarehouseOutflow;
@@ -15,6 +16,7 @@ use App\Models\WarehouseSignatory;
 use App\Services\AuditLogger;
 use App\Services\WarehouseSppmExportService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
@@ -23,8 +25,13 @@ class WarehouseController extends Controller
 {
     public function index(Request $request)
     {
+        $showOutsideStock = WarehouseItem::isOutsideStockVisible();
+        if (! $showOutsideStock && $request->query('kategori_stok') === WarehouseItem::OUTSIDE_STOCK_CATEGORY) {
+            return redirect()->route('admin.warehouse-items.index', $request->except(['kategori_stok', 'page']));
+        }
+
         // Build standard query for view
-        $viewQuery = WarehouseItem::with(['sizes' => function ($q) {
+        $viewQuery = WarehouseItem::visibleInWarehouse()->with(['sizes' => function ($q) {
             $q->orderByRaw('CAST(size_label AS UNSIGNED) ASC, size_label ASC');
         }])->withSum('sizes', 'stock');
 
@@ -55,19 +62,37 @@ class WarehouseController extends Controller
 
         // Basic stats for view
         $stats = [
-            'total_items' => WarehouseItem::count(),
-            'total_stock' => WarehouseItemSize::sum('stock'),
+            'total_items' => WarehouseItem::visibleInWarehouse()->count(),
+            'total_stock' => WarehouseItemSize::visibleInWarehouse()->sum('stock'),
         ];
 
         $unitOptions = ['PCS' => 'PCS', 'STEL' => 'STEL', 'PASANG' => 'PASANG', 'SET' => 'SET', 'BUAH' => 'BUAH'];
         $satkers = Satker::orderBy('name', 'asc')->get();
-        $years = WarehouseItem::whereNotNull('tahun')->distinct()->pluck('tahun')->sortDesc();
+        $years = WarehouseItem::visibleInWarehouse()->whereNotNull('tahun')->distinct()->pluck('tahun')->sortDesc();
 
         if ($request->ajax()) {
             return view('admin.warehouse.partials.table', compact('items'))->render();
         }
 
-        return view('admin.warehouse.index', compact('items', 'stats', 'unitOptions', 'satkers', 'years'));
+        return view('admin.warehouse.index', compact('items', 'stats', 'unitOptions', 'satkers', 'years', 'showOutsideStock'));
+    }
+
+    public function updateVisibility(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->canManageWarehouseVisibility(), 403);
+
+        $key = WarehouseItem::SHOW_OUTSIDE_STOCK_SETTING;
+        $validated = $request->validate([$key => 'required|in:on,off']);
+        $mode = $validated[$key];
+
+        DB::transaction(function () use ($key, $mode): void {
+            $previous = Setting::getValue($key, 'on');
+            Setting::setValue($key, $mode);
+            AuditLogger::log('UPDATE_WAREHOUSE_VISIBILITY', 'settings', null, [$key => $previous], [$key => $mode]);
+        });
+
+        return redirect()->to(route('profile').'#visibilitas-gudang')
+            ->with('warehouse_visibility_success', 'Visibilitas Luar Stok berhasil diperbarui.');
     }
 
     public function store(Request $request)
@@ -251,7 +276,7 @@ class WarehouseController extends Controller
 
     public function dispenseForm()
     {
-        $items = WarehouseItem::with(['sizes' => function ($q) {
+        $items = WarehouseItem::visibleInWarehouse()->with(['sizes' => function ($q) {
             $q->where('stock', '>', 0)->orderByRaw('CAST(size_label AS UNSIGNED) ASC, size_label ASC');
         }])
             ->withSum('sizes', 'stock')
@@ -268,6 +293,8 @@ class WarehouseController extends Controller
 
     public function getItemSizes($id)
     {
+        WarehouseItem::visibleInWarehouse()->findOrFail($id);
+
         $sizes = WarehouseItemSize::where('warehouse_item_id', $id)
             ->where('stock', '>', 0)
             ->orderByRaw('CAST(size_label AS UNSIGNED) ASC, size_label ASC')
@@ -304,6 +331,8 @@ class WarehouseController extends Controller
                 'm2_mode' => 'nullable|in:acak,ukuran',
             ]);
         }
+
+        abort_if(DispenseRequest::payloadIncludesHiddenItems($request->all()), 404);
 
         if (auth()->user()->hasRole('admin_gudang')) {
             DispenseRequest::create([
@@ -499,7 +528,7 @@ class WarehouseController extends Controller
 
     public function downloadSppm($id)
     {
-        $outflow = WarehouseOutflow::with(['itemSize.item', 'satker'])->findOrFail($id);
+        $outflow = WarehouseOutflow::visibleInWarehouse()->with(['itemSize.item', 'satker'])->findOrFail($id);
 
         $sppmService = app(WarehouseSppmExportService::class);
         $filePath = $sppmService->generate([
@@ -526,7 +555,7 @@ class WarehouseController extends Controller
 
     public function sppm(Request $request)
     {
-        $query = WarehouseOutflow::with(['satker'])
+        $query = WarehouseOutflow::visibleInWarehouse()->with(['satker'])
             ->select(
                 'satker_id',
                 'outflow_date',
@@ -578,7 +607,7 @@ class WarehouseController extends Controller
         ]);
 
         $ids = explode(',', $request->group_ids);
-        $outflows = WarehouseOutflow::with(['itemSize.item', 'satker'])
+        $outflows = WarehouseOutflow::visibleInWarehouse()->with(['itemSize.item', 'satker'])
             ->whereIn('id', $ids)
             ->get();
 
@@ -587,7 +616,7 @@ class WarehouseController extends Controller
         }
 
         // Perbarui letter number dan date di DB beserta status
-        WarehouseOutflow::whereIn('id', $ids)->update([
+        WarehouseOutflow::visibleInWarehouse()->whereIn('id', $ids)->update([
             'letter_number' => $request->letter_number,
             'letter_date' => $request->letter_date,
             'reference_note' => 'Sudah Ada',
@@ -628,7 +657,7 @@ class WarehouseController extends Controller
 
         // Mark as "Sudah Ada" automatically when downloaded?
         // Let's do it to make it easier for user.
-        WarehouseOutflow::whereIn('id', $outflows->pluck('id')->toArray())
+        WarehouseOutflow::visibleInWarehouse()->whereIn('id', $outflows->pluck('id')->toArray())
             ->update(['reference_note' => 'Sudah Ada']);
 
         return response()->download($filePath, $fileName)->deleteFileAfterSend(true);
@@ -643,13 +672,13 @@ class WarehouseController extends Controller
         ]);
 
         $ids = explode(',', $request->group_ids);
-        $outflows = WarehouseOutflow::whereIn('id', $ids)->get();
+        $outflows = WarehouseOutflow::visibleInWarehouse()->whereIn('id', $ids)->get();
 
         if ($outflows->isEmpty()) {
             return back()->with('error', 'Data SPPM tidak ditemukan.');
         }
 
-        WarehouseOutflow::whereIn('id', $ids)->update([
+        WarehouseOutflow::visibleInWarehouse()->whereIn('id', $ids)->update([
             'letter_number' => $request->letter_number,
             'letter_date' => $request->letter_date,
             'reference_note' => 'Sudah Ada',
@@ -665,7 +694,7 @@ class WarehouseController extends Controller
         ]);
 
         $ids = explode(',', $id);
-        WarehouseOutflow::whereIn('id', $ids)->update([
+        WarehouseOutflow::visibleInWarehouse()->whereIn('id', $ids)->update([
             'reference_note' => $request->reference_note,
         ]);
 
@@ -678,9 +707,11 @@ class WarehouseController extends Controller
         try {
             // Handle multiple IDs (grouped)
             $ids = explode(',', $id);
-            $outflows_to_cancel = WarehouseOutflow::whereIn('id', $ids)->get();
+            $outflows_to_cancel = WarehouseOutflow::visibleInWarehouse()->whereIn('id', $ids)->get();
 
             if ($outflows_to_cancel->isEmpty()) {
+                DB::rollBack();
+
                 return back()->with('error', 'Data pengeluaran tidak ditemukan.');
             }
 
@@ -711,7 +742,7 @@ class WarehouseController extends Controller
         ]);
 
         $ids = explode(',', $id);
-        $outflows = WarehouseOutflow::whereIn('id', $ids)->get();
+        $outflows = WarehouseOutflow::visibleInWarehouse()->whereIn('id', $ids)->get();
 
         if ($outflows->isEmpty()) {
             return back()->with('error', 'Data pengeluaran tidak ditemukan.');
@@ -733,7 +764,7 @@ class WarehouseController extends Controller
 
     public function reports(Request $request)
     {
-        $query = WarehouseOutflow::with(['satker'])
+        $query = WarehouseOutflow::visibleInWarehouse()->with(['satker'])
             ->select(
                 'satker_id',
                 'outflow_date',
@@ -784,7 +815,7 @@ class WarehouseController extends Controller
         // Attach item details manually to each group for display
         $outflows->getCollection()->each(function ($group) {
             $ids = explode(',', $group->group_ids);
-            $items = WarehouseOutflow::whereIn('id', $ids)
+            $items = WarehouseOutflow::visibleInWarehouse()->whereIn('id', $ids)
                 ->with(['itemSize' => fn ($q) => $q->withTrashed(), 'itemSize.item' => fn ($q) => $q->withTrashed()])
                 ->get();
 
@@ -798,7 +829,7 @@ class WarehouseController extends Controller
         });
 
         // Calculate total items out for the stat card (individual total)
-        $totalItemsOut = WarehouseOutflow::query()
+        $totalItemsOut = WarehouseOutflow::visibleInWarehouse()
             ->when($request->filled('start_date'), fn ($q) => $q->whereDate('outflow_date', '>=', $request->start_date))
             ->when($request->filled('end_date'), fn ($q) => $q->whereDate('outflow_date', '<=', $request->end_date))
             ->when($request->filled('satker_id'), fn ($q) => $q->where('satker_id', $request->satker_id))
@@ -814,18 +845,21 @@ class WarehouseController extends Controller
         $search = $request->search;
 
         // Tab Barang Terhapus
-        $itemQuery = WarehouseItem::onlyTrashed()->with(['sizes' => fn ($q) => $q->withTrashed()]);
+        $itemQuery = WarehouseItem::visibleInWarehouse()->onlyTrashed()->with(['sizes' => fn ($q) => $q->withTrashed()]);
         if ($search) {
             $itemQuery->where('name', 'like', "%{$search}%");
         }
         $items = $itemQuery->latest('deleted_at')->paginate(15, ['*'], 'items_page')->withQueryString();
 
         // Tab Laporan Pengeluaran Terhapus
-        $outflowQuery = WarehouseOutflow::onlyTrashed()->with(['itemSize.item' => fn ($q) => $q->withTrashed(), 'satker']);
+        $outflowQuery = WarehouseOutflow::visibleInWarehouse()->onlyTrashed()->with(['itemSize' => fn ($q) => $q->withTrashed(), 'itemSize.item' => fn ($q) => $q->withTrashed(), 'satker']);
         if ($search) {
-            $outflowQuery->whereHas('itemSize.item', function ($q) use ($search) {
-                $q->withTrashed()->where('name', 'like', "%{$search}%");
-            })->orWhere('recipient_name', 'like', "%{$search}%");
+            $outflowQuery->where(function (Builder $query) use ($search) {
+                $query->whereHas('itemSize', function (Builder $size) use ($search) {
+                    $size->withTrashed()->whereHas('item', fn (Builder $item) => $item->withTrashed()
+                        ->where('name', 'like', "%{$search}%"));
+                })->orWhere('recipient_name', 'like', "%{$search}%");
+            });
         }
         $outflows = $outflowQuery->latest('deleted_at')->paginate(15, ['*'], 'outflows_page')->withQueryString();
 
@@ -838,7 +872,7 @@ class WarehouseController extends Controller
             abort(403, 'Unauthorized action.');
         }
 
-        $item = WarehouseItem::onlyTrashed()->findOrFail($id);
+        $item = WarehouseItem::visibleInWarehouse()->onlyTrashed()->findOrFail($id);
 
         AuditLogger::log('HAPUS_PERMANEN_BARANG', "Barang {$item->name} dihapus permanen dari riwayat.");
 
@@ -854,7 +888,7 @@ class WarehouseController extends Controller
             abort(403, 'Unauthorized action.');
         }
 
-        $outflow = WarehouseOutflow::onlyTrashed()->findOrFail($id);
+        $outflow = WarehouseOutflow::visibleInWarehouse()->onlyTrashed()->findOrFail($id);
         $satkerName = $outflow->satker ? $outflow->satker->name : 'Unknown';
 
         AuditLogger::log('HAPUS_PERMANEN_PENGELUARAN', "Laporan pengeluaran dari {$satkerName} sejumlah {$outflow->quantity} dihapus permanen.");
@@ -894,7 +928,7 @@ class WarehouseController extends Controller
 
     public function exportPdf(Request $request)
     {
-        $query = WarehouseItem::withSum('sizes', 'stock');
+        $query = WarehouseItem::visibleInWarehouse()->withSum('sizes', 'stock');
 
         if ($request->filled('search')) {
             $searchTerm = $request->search;
@@ -934,7 +968,7 @@ class WarehouseController extends Controller
 
     public function exportReportsPdf(Request $request)
     {
-        $query = WarehouseOutflow::with('itemSize.item');
+        $query = WarehouseOutflow::visibleInWarehouse()->with('itemSize.item');
 
         if ($request->filled('start_date') && $request->filled('end_date')) {
             $query->whereBetween('outflow_date', [$request->start_date, $request->end_date]);
